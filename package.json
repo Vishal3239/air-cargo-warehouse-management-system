@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "npm install --include=dev --prefix client && npm install --include=dev --prefix server && npm run build --prefix client && cd server && npx prisma generate && npx prisma migrate deploy && npm run build",
+    "start": "node server/dist/src/server.js"
   },
   "keywords": [],
   "author": "",

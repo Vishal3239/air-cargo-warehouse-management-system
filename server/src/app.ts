@@ -1,3 +1,4 @@
+import path from "node:path";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
@@ -82,6 +83,13 @@ function createApp(): Express {
  * Registers API routes for warehouse dashboard statistics.
  */
  app.use("/api/warehouse-dashboard", warehouseDashboardRouter);
+
+   const clientDist = path.join(__dirname, "../../../client/dist");
+  app.use(express.static(clientDist));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
 
   return app;
 }
