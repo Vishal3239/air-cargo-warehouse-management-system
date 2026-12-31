@@ -48,7 +48,8 @@ import Scale from "@mui/icons-material/Scale";
 import FlightTakeoff from "@mui/icons-material/FlightTakeoff";
 
 // Base URL of the backend API
-const API = "http://localhost:5000/api";
+// const API = "http://localhost:5000/api";
+const API = import.meta.env.DEV ? "http://localhost:5000/api" : "/api";
 
 // Inventory record returned by /warehouse-inventory
 interface Cargo {

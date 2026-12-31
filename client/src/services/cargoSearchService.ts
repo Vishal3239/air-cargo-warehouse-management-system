@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const API_BASE_URL = "http://localhost:5000/api/cargo-search";
+// const API_BASE_URL = "http://localhost:5000/api/cargo-search";
+const API_BASE_URL = import.meta.env.DEV ? "http://localhost:5000/api/cargo-search" : "/api/cargo-search";
 
 // Cargo inventory status types
 export type CargoStatus =
