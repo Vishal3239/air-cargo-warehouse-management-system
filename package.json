@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "npm install --include=dev --prefix client && npm install --include=dev --prefix server && npm run build --prefix client && cd server && npx prisma generate && npx prisma migrate deploy && npm run build",
-    "start": "node server/dist/src/server.js"
+    "start": "node server/dist/src/server.js",
+    "postinstall": "npm run build"
   },
   "keywords": [],
   "author": "",
