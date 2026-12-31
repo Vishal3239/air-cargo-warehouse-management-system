@@ -1,6 +1,9 @@
+// React hooks: local state, side effects, and memoized values
 import { useEffect, useMemo, useState } from "react";
+// Pre-configured API client used for all backend requests
 import api from "../services/api";
 
+// Material UI components used to build the page layout, table, dialogs, and form
 import {
   Alert,
   Avatar,
@@ -30,6 +33,7 @@ import {
   Typography,
 } from "@mui/material";
 
+// Material UI icons used in buttons, stat cards, and table rows
 import Add from "@mui/icons-material/Add";
 import Inventory from "@mui/icons-material/Inventory";
 import LocalShipping from "@mui/icons-material/LocalShipping";
@@ -44,6 +48,7 @@ import CalendarMonth from "@mui/icons-material/CalendarMonth";
 import CheckCircle from "@mui/icons-material/CheckCircle";
 import Close from "@mui/icons-material/Close";
 
+// Shape of a cargo record returned by the warehouse inventory API
 interface Cargo {
   id: string;
   cargoReceivingId: string;
@@ -54,6 +59,7 @@ interface Cargo {
   totalWeight: number;
   currentStatus: string;
   storageLocationId: string;
+  // Where the cargo is currently stored
   storageLocation?: {
     id: string;
     storageLocation: string;
@@ -64,6 +70,7 @@ interface Cargo {
       warehouseId?: string;
     };
   };
+  // Details captured when the cargo was received
   cargoReceiving?: {
     receivingReferenceNumber: string;
     shipperName: string;
@@ -71,6 +78,7 @@ interface Cargo {
   };
 }
 
+// A physical storage spot inside a warehouse
 interface StorageLocation {
   id: string;
   storageLocation: string;
@@ -82,6 +90,7 @@ interface StorageLocation {
   };
 }
 
+// A single cargo transfer record (from one location to another)
 interface Movement {
   id: string;
   cargoReferenceNumber: string;
@@ -100,12 +109,14 @@ interface Movement {
   };
 }
 
+// Formats a location as "Location | Section | Rack", or a dash if missing
 const getLocationName = (location?: StorageLocation) => {
   if (!location) return "—";
 
   return `${location.storageLocation} | ${location.warehouseSection} | ${location.rack}`;
 };
 
+// Reusable summary card showing a title, a number, and a colored icon
 const StatCard = ({
   title,
   value,
@@ -127,6 +138,7 @@ const StatCard = ({
   >
     <CardContent>
       <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+        {/* Card title and value */}
         <Box>
           <Typography sx={{ color: "text.secondary", fontSize: 13 }}>
             {title}
@@ -137,6 +149,7 @@ const StatCard = ({
           </Typography>
         </Box>
 
+        {/* Icon with a light background tint of the same color */}
         <Avatar
           sx={{
             bgcolor: `${color}15`,
@@ -152,23 +165,30 @@ const StatCard = ({
   </Card>
 );
 
+// Main page: view cargo movement history and move cargo between locations
 const CargoMovement = () => {
+  // Data fetched from the server
   const [cargoList, setCargoList] = useState<Cargo[]>([]);
   const [locations, setLocations] = useState<StorageLocation[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
 
+  // Loading flags for the initial fetch and the form submission
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  // Table filters
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("ALL");
 
+  // Dialog visibility: move form, and the movement selected for viewing
   const [openForm, setOpenForm] = useState(false);
   const [viewMovement, setViewMovement] = useState<Movement | null>(null);
 
+  // Feedback messages shown to the user
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
+  // Values of the "Move Cargo" form
   const [form, setForm] = useState({
     cargoReceivingId: "",
     sourceLocationId: "",
@@ -176,10 +196,12 @@ const CargoMovement = () => {
     responsibleEmployee: "",
   });
 
+  // Full record of the cargo currently selected in the form
   const selectedCargo = cargoList.find(
     (cargo) => cargo.cargoReceivingId === form.cargoReceivingId,
   );
 
+  // Dispatched cargo has left the warehouse, so it cannot be moved
   const movableCargo = cargoList.filter(
     (cargo) => cargo.currentStatus !== "DISPATCHED",
   );
@@ -189,6 +211,7 @@ const CargoMovement = () => {
     (location) => location.id === form.sourceLocationId,
   )?.zone?.warehouseId;
 
+  // If the source warehouse is unknown, every other location is allowed
   const destinationOptions = locations.filter(
     (location) =>
       location.id !== form.sourceLocationId &&
@@ -196,6 +219,7 @@ const CargoMovement = () => {
         location.zone?.warehouseId === sourceWarehouseId),
   );
 
+  // Fetches inventory, storage locations, and movement history in parallel
   const loadData = async () => {
     setLoading(true);
     setErrorMessage("");
@@ -207,6 +231,7 @@ const CargoMovement = () => {
         api.get(`/cargo-movements`),
       ]);
 
+      // Fall back to an empty array if the response has no data
       setCargoList(cargoRes.data.data || []);
       setLocations(locationRes.data.data || []);
       setMovements(movementRes.data.data || []);
@@ -218,10 +243,12 @@ const CargoMovement = () => {
     }
   };
 
+  // Load data once when the page first mounts
   useEffect(() => {
     loadData();
   }, []);
 
+  // When cargo is selected, auto-fill its source location and reset the destination
   const handleCargoChange = (cargoId: string) => {
     const cargo = cargoList.find((item) => item.cargoReceivingId === cargoId);
 
@@ -233,25 +260,31 @@ const CargoMovement = () => {
     }));
   };
 
+  // Validates the form and sends the movement request to the server
   const handleSubmit = async () => {
+    // Clear old messages before validating
     setErrorMessage("");
     setSuccessMessage("");
 
+    // Validation: cargo must be selected
     if (!form.cargoReceivingId) {
       setErrorMessage("Please select cargo.");
       return;
     }
 
+    // Validation: both locations are required
     if (!form.sourceLocationId || !form.destinationLocationId) {
       setErrorMessage("Please select source and destination locations.");
       return;
     }
 
+    // Validation: cargo cannot be moved to the same place
     if (form.sourceLocationId === form.destinationLocationId) {
       setErrorMessage("Source and destination must be different.");
       return;
     }
 
+    // Validation: employee name cannot be blank
     if (!form.responsibleEmployee.trim()) {
       setErrorMessage("Please enter responsible employee name.");
       return;
@@ -267,6 +300,7 @@ const CargoMovement = () => {
         responsibleEmployee: form.responsibleEmployee.trim(),
       });
 
+      // Show success, close the dialog, and reset the form
       setSuccessMessage("Cargo moved successfully!");
       setOpenForm(false);
 
@@ -277,8 +311,10 @@ const CargoMovement = () => {
         responsibleEmployee: "",
       });
 
+      // Refresh the data so the new movement appears
       await loadData();
     } catch (error: any) {
+      // Prefer the server's error message when available
       setErrorMessage(
         error.response?.data?.message || "Failed to move cargo.",
       );
@@ -287,8 +323,10 @@ const CargoMovement = () => {
     }
   };
 
+  // Movements matching the search text and date filter
   const filteredMovements = useMemo(() => {
     return movements.filter((movement) => {
+      // Case-insensitive search on cargo reference, employee, or current location
       const matchesSearch =
         (movement.cargoReferenceNumber || "")
           .toLowerCase()
@@ -302,6 +340,7 @@ const CargoMovement = () => {
 
       const today = new Date().toDateString();
 
+      // Either show everything, or only movements made today
       const matchesDate =
         dateFilter === "ALL" ||
         new Date(movement.movementDateTime).toDateString() === today;
@@ -310,6 +349,7 @@ const CargoMovement = () => {
     });
   }, [movements, search, dateFilter]);
 
+  // Count of movements made today (used in the stat card)
   const todayMovements = movements.filter(
     (movement) =>
       new Date(movement.movementDateTime).toDateString() ===
@@ -321,6 +361,7 @@ const CargoMovement = () => {
       {/* Page actions (the title is shown in the top bar) */}
       <Stack direction="row" sx={{ justifyContent: "flex-end", mb: 2 }}>
         <Stack direction="row" spacing={1}>
+          {/* Reload all data */}
           <Button
             variant="outlined"
             startIcon={<Refresh />}
@@ -330,6 +371,7 @@ const CargoMovement = () => {
             Refresh
           </Button>
 
+          {/* Open the move cargo dialog */}
           <Button
             variant="contained"
             startIcon={<Add />}
@@ -362,6 +404,7 @@ const CargoMovement = () => {
         </Alert>
       )}
 
+      {/* Page-level error is hidden while the form is open (the dialog shows it) */}
       {errorMessage && !openForm && (
         <Alert
           severity="error"
@@ -420,6 +463,7 @@ const CargoMovement = () => {
           overflow: "hidden",
         }}
       >
+        {/* Table header: heading on the left, filters on the right */}
         <Box
           sx={{
             p: 2.5,
@@ -440,6 +484,7 @@ const CargoMovement = () => {
           </Box>
 
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            {/* Search box */}
             <TextField
               size="small"
               placeholder="Search cargo / employee / location"
@@ -451,6 +496,7 @@ const CargoMovement = () => {
               sx={{ minWidth: { sm: 260 } }}
             />
 
+            {/* Date filter dropdown */}
             <TextField
               select
               size="small"
@@ -466,6 +512,7 @@ const CargoMovement = () => {
 
         <Divider />
 
+        {/* Show a spinner while loading, otherwise the table */}
         {loading ? (
           <Box sx={{ py: 8, textAlign: "center" }}>
             <CircularProgress />
@@ -491,6 +538,7 @@ const CargoMovement = () => {
               </TableHead>
 
               <TableBody>
+                {/* One row per filtered movement */}
                 {filteredMovements.map((movement) => (
                   <TableRow key={movement.id} hover>
                     <TableCell>
@@ -522,6 +570,7 @@ const CargoMovement = () => {
                     </TableCell>
 
                     <TableCell>
+                      {/* Uses the destination name, falling back to currentLocation */}
                       <Chip
                         icon={<LocationOn />}
                         label={
@@ -535,6 +584,7 @@ const CargoMovement = () => {
                     </TableCell>
 
                     <TableCell align="center">
+                      {/* Open the details dialog for this movement */}
                       <IconButton
                         color="primary"
                         onClick={() => setViewMovement(movement)}
@@ -545,6 +595,7 @@ const CargoMovement = () => {
                   </TableRow>
                 ))}
 
+                {/* Empty state when no records match */}
                 {filteredMovements.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7}>
@@ -571,6 +622,7 @@ const CargoMovement = () => {
 
         <Divider />
 
+        {/* Table footer with the record count */}
         <Box sx={{ p: 2 }}>
           <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
             Showing {filteredMovements.length} of {movements.length} movement records
@@ -581,6 +633,7 @@ const CargoMovement = () => {
       {/* Create Movement Dialog */}
       <Dialog
         open={openForm}
+        // Prevent closing while the request is in progress
         onClose={() => !submitting && setOpenForm(false)}
         fullWidth
         maxWidth="sm"
@@ -606,6 +659,7 @@ const CargoMovement = () => {
         <Divider />
 
         <DialogContent>
+          {/* Validation and server errors for the form */}
           {errorMessage && (
             <Alert severity="error" sx={{ mb: 2 }}>
               {errorMessage}
@@ -613,6 +667,7 @@ const CargoMovement = () => {
           )}
 
           <Stack spacing={2.5} sx={{ mt: 1 }}>
+            {/* Cargo dropdown (excludes dispatched cargo) */}
             <TextField
               select
               fullWidth
@@ -629,6 +684,7 @@ const CargoMovement = () => {
               ))}
             </TextField>
 
+            {/* Quick summary of the selected cargo */}
             {selectedCargo && (
               <Paper sx={{ p: 2, bgcolor: "#f8fafc", borderRadius: "8px" }}>
                 <Typography sx={{ fontWeight: 700 }}>
@@ -642,6 +698,7 @@ const CargoMovement = () => {
               </Paper>
             )}
 
+            {/* Read-only source location */}
             <TextField
               fullWidth
               label="Source Location (current)"
@@ -659,6 +716,7 @@ const CargoMovement = () => {
               }}
             />
 
+            {/* Destination dropdown */}
             <TextField
               select
               fullWidth
@@ -675,6 +733,7 @@ const CargoMovement = () => {
                 ))}
             </TextField>
 
+            {/* Employee performing the movement */}
             <TextField
               fullWidth
               label="Responsible Employee"
@@ -691,6 +750,7 @@ const CargoMovement = () => {
           </Stack>
         </DialogContent>
 
+        {/* Form action buttons */}
         <DialogActions sx={{ p: 2.5 }}>
           <Button
             variant="outlined"
@@ -702,6 +762,7 @@ const CargoMovement = () => {
 
           <Button
             variant="contained"
+            // Show a spinner on the button while submitting
             startIcon={
               submitting ? <CircularProgress size={18} color="inherit" /> : <LocalShipping />
             }
@@ -715,6 +776,7 @@ const CargoMovement = () => {
 
       {/* Movement Details Dialog */}
       <Dialog
+        // Open only when a movement has been selected
         open={Boolean(viewMovement)}
         onClose={() => setViewMovement(null)}
         fullWidth

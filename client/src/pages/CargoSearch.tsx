@@ -1,3 +1,4 @@
+// React hooks for state, side effects, and refs, plus event types
 import {
   useEffect,
   useRef,
@@ -5,6 +6,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
+// Material UI components used to build the filter form and results table
 import {
   Alert,
   Box,
@@ -28,12 +30,15 @@ import {
   Typography,
 } from "@mui/material";
 
+// Material UI icons
 import SearchIcon from "@mui/icons-material/Search";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
+// Service function that calls the cargo search API
 import { searchCargo } from "../services/cargoSearchService";
 
+// Type definitions for records, filters, pagination, and status values
 import type {
   CargoSearchRecord,
   CargoSearchFilters,
@@ -41,6 +46,7 @@ import type {
   CargoStatus,
 } from "../services/cargoSearchService";
 
+// Status options shown in the "Cargo Status" dropdown
 const cargoStatuses: CargoStatus[] = [
   "RECEIVED",
   "PENDING_INSPECTION",
@@ -52,6 +58,7 @@ const cargoStatuses: CargoStatus[] = [
   "DAMAGED",
 ];
 
+// Maps each cargo status to a Chip color
 const statusColors: Record<
   CargoStatus,
   "default" | "info" | "warning" | "success" | "error"
@@ -66,6 +73,7 @@ const statusColors: Record<
   DAMAGED: "error",
 };
 
+// Default filter, sorting, and pagination values (also used on reset)
 const initialFilters: CargoSearchFilters = {
   cargoReferenceNumber: "",
   bookingReferenceNumber: "",
@@ -80,6 +88,7 @@ const initialFilters: CargoSearchFilters = {
   limit: 10,
 };
 
+// Fields the results can be sorted by
 const sortOptions = [
   { value: "receivingDate", label: "Receiving Date" },
   { value: "cargoReferenceNumber", label: "Cargo Reference" },
@@ -90,6 +99,7 @@ const sortOptions = [
   { value: "currentStatus", label: "Cargo Status" },
 ];
 
+// Plain text filters, rendered in a loop to avoid repeating markup
 const textFilters = [
   { field: "bookingReferenceNumber", label: "Booking Reference Number" },
   { field: "warehouseName", label: "Warehouse Name" },
@@ -97,13 +107,14 @@ const textFilters = [
   { field: "cargoCategory", label: "Cargo Category" },
 ] as const;
 
-// Radius px me diya hai taaki theme ka shape.borderRadius multiply na ho
+// Radius is given in px so the theme's shape.borderRadius does not multiply it
 const panelSx = {
   borderRadius: "14px",
   border: "1px solid #e5eaf2",
   boxShadow: "0 2px 12px rgba(15,23,42,0.04)",
 };
 
+// Shared style for the filter action buttons
 const buttonSx = {
   borderRadius: "10px",
   px: 2.5,
@@ -112,6 +123,7 @@ const buttonSx = {
   textTransform: "none",
 };
 
+// Table column headings
 const columns = [
   "Cargo Reference",
   "Booking Reference",
@@ -124,20 +136,23 @@ const columns = [
   "Status",
 ];
 
+// Converts a status like "ON_HOLD" into "ON HOLD"
 const getStatusLabel = (status: string) => status.replaceAll("_", " ");
 
-// Lambi UUID ko chhota dikhane ke liye; baaki references as-is
+// Shortens long UUIDs for display; other references are shown as they are
 const shortRef = (value = "") =>
   /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value)
     ? value.slice(0, 8).toUpperCase()
     : value;
 
+// Cargo search page: filter, sort, and paginate cargo inventory records
 export default function CargoSearch() {
-  // filters = form me jo type ho raha hai
+  // filters = what is currently being typed in the form
   const [filters, setFilters] = useState<CargoSearchFilters>(initialFilters);
-  // applied = jo actually search hua hai (pagination isi par chalega)
+  // applied = what was actually searched (pagination works on this)
   const [applied, setApplied] = useState<CargoSearchFilters>(initialFilters);
 
+  // Search results and pagination details returned by the server
   const [cargoRecords, setCargoRecords] = useState<CargoSearchRecord[]>([]);
   const [pagination, setPagination] = useState<CargoSearchPagination>({
     currentPage: 1,
@@ -146,27 +161,33 @@ export default function CargoSearch() {
     totalPages: 0,
   });
 
+  // Loading and error states
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Purani (slow) request ka response naye result ko overwrite na kare
+  // Prevents an older (slow) request's response from overwriting newer results
   const latestRequest = useRef(0);
 
+  // Fetches cargo records for the given filters
   const loadCargo = async (searchFilters: CargoSearchFilters) => {
+    // Give every request a unique, increasing id
     const requestId = ++latestRequest.current;
     setLoading(true);
     setError("");
 
     try {
       const response = await searchCargo(searchFilters);
+      // Ignore the response if a newer request has been made
       if (requestId !== latestRequest.current) return;
 
       setCargoRecords(response.records);
       setPagination(response.pagination);
     } catch (err) {
+      // Ignore errors from outdated requests too
       if (requestId !== latestRequest.current) return;
 
       console.error("Cargo search failed:", err);
+      // Clear old results and reset the counts
       setCargoRecords([]);
       setPagination((prev) => ({
         ...prev,
@@ -176,34 +197,40 @@ export default function CargoSearch() {
       }));
       setError("Failed to load cargo records. Please check backend server.");
     } finally {
+      // Only the latest request may turn off the loader
       if (requestId === latestRequest.current) setLoading(false);
     }
   };
 
+  // Load the default results when the page first mounts
   useEffect(() => {
     loadCargo(initialFilters);
   }, []);
 
+  // Saves the applied filters and runs the search with them
   const runSearch = (next: CargoSearchFilters) => {
     setApplied(next);
     loadCargo(next);
   };
 
+  // Updates a single filter field as the user types
   const handleChange = (field: keyof CargoSearchFilters, value: string) => {
     setFilters((prev) => ({ ...prev, [field]: value }));
   };
 
+  // Applies the form filters, starting from the first page
   const handleSearch = (event: FormEvent) => {
-    event.preventDefault(); // Enter dabane par bhi search hoga
+    event.preventDefault(); // Pressing Enter also runs the search
     runSearch({ ...filters, page: 1 });
   };
 
+  // Restores the default filters and reloads the results
   const handleReset = () => {
     setFilters(initialFilters);
     runSearch(initialFilters);
   };
 
-  // Sort badalte hi result update hoga
+  // Results update as soon as the sorting changes
   const handleSortChange = (
     field: "sortBy" | "sortOrder",
     value: string,
@@ -212,25 +239,29 @@ export default function CargoSearch() {
     runSearch({ ...applied, [field]: value, page: 1 });
   };
 
+  // MUI pages start at 0, while the API pages start at 1
   const handlePageChange = (_event: unknown, newPage: number) => {
     runSearch({ ...applied, page: newPage + 1 });
   };
 
+  // Changes the page size and goes back to the first page
   const handleRowsPerPageChange = (
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
     runSearch({ ...applied, page: 1, limit: Number(event.target.value) });
   };
 
+  // Safe numeric values for the pagination component
   const totalRecords = Number(pagination.totalRecords) || 0;
   const pageSize = Number(applied.limit) || 10;
+  // The page index must be 0 when there are no records
   const page = totalRecords
     ? Math.max(0, Number(pagination.currentPage) - 1)
     : 0;
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: "#f7f9fc", minHeight: "100%" }}>
-      {/* Header (title app ke top bar me pehle se hai) */}
+      {/* Header (the title is already shown in the app's top bar) */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={2}
@@ -244,6 +275,7 @@ export default function CargoSearch() {
           Search, filter and track cargo inventory records
         </Typography>
 
+        {/* Total number of matching records */}
         <Chip
           icon={<Inventory2Icon />}
           label={`${totalRecords} Cargo Records`}
@@ -271,6 +303,7 @@ export default function CargoSearch() {
         </Stack>
 
         <Grid container spacing={2}>
+          {/* Cargo reference field with a search icon */}
           <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
             <TextField
               fullWidth
@@ -292,6 +325,7 @@ export default function CargoSearch() {
             />
           </Grid>
 
+          {/* Remaining text filters */}
           {textFilters.map(({ field, label }) => (
             <Grid key={field} size={{ xs: 12, sm: 6, lg: 4 }}>
               <TextField
@@ -304,6 +338,7 @@ export default function CargoSearch() {
             </Grid>
           ))}
 
+          {/* Status dropdown */}
           <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
             <TextField
               select
@@ -313,6 +348,7 @@ export default function CargoSearch() {
               value={filters.currentStatus}
               onChange={(e) => handleChange("currentStatus", e.target.value)}
               slotProps={{
+                // Show "All Statuses" even when the value is empty
                 select: { displayEmpty: true },
                 inputLabel: { shrink: true },
               }}
@@ -326,6 +362,7 @@ export default function CargoSearch() {
             </TextField>
           </Grid>
 
+          {/* Receiving date filter */}
           <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
             <TextField
               fullWidth
@@ -338,6 +375,7 @@ export default function CargoSearch() {
             />
           </Grid>
 
+          {/* Sort field */}
           <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
             <TextField
               select
@@ -355,6 +393,7 @@ export default function CargoSearch() {
             </TextField>
           </Grid>
 
+          {/* Sort direction */}
           <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
             <TextField
               select
@@ -370,6 +409,7 @@ export default function CargoSearch() {
           </Grid>
         </Grid>
 
+        {/* Reset and apply buttons */}
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={1.5}
@@ -415,6 +455,7 @@ export default function CargoSearch() {
           </Alert>
         )}
 
+        {/* Show a spinner while loading, otherwise the table */}
         {loading ? (
           <Box sx={{ py: 8, display: "flex", justifyContent: "center" }}>
             <CircularProgress />
@@ -427,6 +468,7 @@ export default function CargoSearch() {
                   {columns.map((column) => (
                     <TableCell
                       key={column}
+                      // Numeric columns are right-aligned
                       align={
                         column === "Packages" || column === "Weight (KG)"
                           ? "right"
@@ -445,6 +487,7 @@ export default function CargoSearch() {
               </TableHead>
 
               <TableBody>
+                {/* Empty state when there are no results */}
                 {cargoRecords.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={columns.length} align="center">
@@ -462,6 +505,7 @@ export default function CargoSearch() {
                   cargoRecords.map((cargo) => (
                     <TableRow key={cargo.id} hover>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {/* Hovering shows the full reference number */}
                         <Tooltip title={cargo.cargoReferenceNumber}>
                           <Typography
                             component="span"
@@ -488,9 +532,11 @@ export default function CargoSearch() {
                       </TableCell>
                       <TableCell align="right">{cargo.totalPackages}</TableCell>
                       <TableCell align="right">
+                        {/* Indian number formatting */}
                         {Number(cargo.totalWeight).toLocaleString("en-IN")}
                       </TableCell>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {/* Date shown as day, short month, and year */}
                         {cargo.receivingDate
                           ? new Date(cargo.receivingDate).toLocaleDateString(
                               "en-IN",
@@ -520,6 +566,7 @@ export default function CargoSearch() {
           </TableContainer>
         )}
 
+        {/* Pagination controls */}
         <TablePagination
           component="div"
           count={totalRecords}

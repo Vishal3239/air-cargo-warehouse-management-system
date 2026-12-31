@@ -1,5 +1,7 @@
+// React hooks for state and side effects, plus the type for form submit events
 import { useEffect, useState, type FormEvent } from "react";
 
+// Material UI components used to build the page layout, table, menu, and dialogs
 import {
   Alert,
   Box,
@@ -26,6 +28,7 @@ import {
   Typography,
 } from "@mui/material";
 
+// Material UI icons used in buttons, summary cards, and the action menu
 import {
   Add,
   Refresh,
@@ -35,6 +38,7 @@ import {
   MoreVert,
 } from "@mui/icons-material";
 
+// Pre-configured API client used for all backend requests
 import api from "../services/api";
 
 // Defines the structure of cargo receiving records returned by the backend.
@@ -52,6 +56,7 @@ interface CargoReceiving {
   receivingTime: string;
   receivedBy: string;
   warehouseId: string;
+  // Related warehouse details (may be missing)
   warehouse?: {
     warehouseName: string;
   };
@@ -67,6 +72,7 @@ interface Warehouse {
 }
 
 // Defines the cargo receiving form fields.
+// Numeric fields are kept as strings because input values are strings.
 interface CargoReceivingForm {
   cargoBookingReference: string;
   shipperName: string;
@@ -101,6 +107,7 @@ const initialForm: CargoReceivingForm = {
   totalPackages: "",
   receivedWeightKG: "",
   receivingDate: toDateInput(new Date()),
+  // Current local time in HH:MM format
   receivingTime: new Date().toTimeString().slice(0, 5),
   receivedBy: "",
   warehouseId: "",
@@ -149,6 +156,7 @@ const CargoReceiving = () => {
       setLoading(true);
       setError("");
 
+      // Run both requests in parallel
       const [cargoResponse, warehouseResponse] = await Promise.all([
         api.get("/cargo-receiving"),
         api.get("/warehouses"),
@@ -156,6 +164,7 @@ const CargoReceiving = () => {
 
       setRecords(cargoResponse.data.data ?? []);
 
+      // Keep only active warehouses
       setWarehouses(
         (warehouseResponse.data.data ?? []).filter(
           (warehouse: Warehouse) => warehouse.warehouseStatus === "ACTIVE"
@@ -164,6 +173,7 @@ const CargoReceiving = () => {
     } catch (err: any) {
       console.error("Cargo receiving data loading error:", err);
 
+      // Prefer the server's error message when available
       setError(
         err?.response?.data?.message ??
           "Unable to load cargo receiving data. Please check the backend."
@@ -189,6 +199,7 @@ const CargoReceiving = () => {
   // Opens the form for registering new incoming cargo.
   const openCreateForm = () => {
     setEditRecord(null);
+    // Reset the form with a fresh date and time
     setForm({
       ...initialForm,
       receivingDate: toDateInput(new Date()),
@@ -203,6 +214,7 @@ const CargoReceiving = () => {
   const openEditForm = (record: CargoReceiving) => {
     setEditRecord(record);
 
+    // Convert numbers and dates into the string formats the inputs expect
     setForm({
       cargoBookingReference: record.cargoBookingReference,
       shipperName: record.shipperName,
@@ -260,6 +272,7 @@ const CargoReceiving = () => {
 
   // Submits the form to create a new record or update an existing one.
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    // Stop the browser from reloading the page on submit
     event.preventDefault();
 
     try {
@@ -276,9 +289,11 @@ const CargoReceiving = () => {
         cargoCategory: form.cargoCategory.trim(),
         totalPackages: Number(form.totalPackages),
         receivedWeightKG: Number(form.receivedWeightKG),
+        // Local midnight of the selected date, sent as an ISO (UTC) string
         receivingDate: new Date(
           `${form.receivingDate}T00:00:00`
         ).toISOString(),
+        // Selected date and time combined, sent as an ISO (UTC) string
         receivingTime: new Date(
           `${form.receivingDate}T${form.receivingTime}:00`
         ).toISOString(),
@@ -331,6 +346,7 @@ const CargoReceiving = () => {
       .includes(search.toLowerCase().trim())
   );
 
+  // Shared border style for the summary cards and table container
   const cardStyle = {
     border: "1px solid #e5eaf2",
     borderRadius: "12px",
@@ -362,6 +378,7 @@ const CargoReceiving = () => {
             gap: 1,
           }}
         >
+          {/* Reload records and warehouses */}
           <Button
             variant="outlined"
             startIcon={<Refresh />}
@@ -370,6 +387,7 @@ const CargoReceiving = () => {
             Refresh
           </Button>
 
+          {/* Open the form for new cargo */}
           <Button
             variant="contained"
             startIcon={<Add />}
@@ -386,6 +404,7 @@ const CargoReceiving = () => {
 
       {/* Summary cards displaying receiving records, packages and weight. */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
+        {/* Card 1: total number of records */}
         <Grid size={{ xs: 12, sm: 4 }}>
           <Paper elevation={0} sx={{ ...cardStyle, p: 2.5, height: "100%" }}>
             <Stack
@@ -414,6 +433,7 @@ const CargoReceiving = () => {
           </Paper>
         </Grid>
 
+        {/* Card 2: sum of packages across all records */}
         <Grid size={{ xs: 12, sm: 4 }}>
           <Paper elevation={0} sx={{ ...cardStyle, p: 2.5, height: "100%" }}>
             <Typography color="text.secondary" variant="body2">
@@ -432,6 +452,7 @@ const CargoReceiving = () => {
           </Paper>
         </Grid>
 
+        {/* Card 3: sum of received weight across all records */}
         <Grid size={{ xs: 12, sm: 4 }}>
           <Paper elevation={0} sx={{ ...cardStyle, p: 2.5, height: "100%" }}>
             <Typography color="text.secondary" variant="body2">
@@ -524,6 +545,7 @@ const CargoReceiving = () => {
 
               {/* Table body displaying cargo receiving records. */}
               <TableBody>
+                {/* Show an empty message when nothing matches */}
                 {filteredRecords.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={9} align="center">
@@ -619,6 +641,7 @@ const CargoReceiving = () => {
         fullWidth
         maxWidth="md"
       >
+        {/* The Box renders as a form so the submit button triggers handleSubmit */}
         <Box
           component="form"
           onSubmit={handleSubmit}
@@ -635,6 +658,7 @@ const CargoReceiving = () => {
               backend.
             </Alert>
 
+            {/* Form fields: two columns on larger screens, one on mobile */}
             <Grid container spacing={2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
@@ -696,6 +720,7 @@ const CargoReceiving = () => {
                 />
               </Grid>
 
+              {/* Whole number, at least 1 */}
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
@@ -715,6 +740,7 @@ const CargoReceiving = () => {
                 />
               </Grid>
 
+              {/* Decimal weight, at least 0.01 KG */}
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
@@ -745,6 +771,7 @@ const CargoReceiving = () => {
                     handleChange("receivingDate", event.target.value)
                   }
                   slotProps={{
+                    // Keep the label above the field so it does not overlap
                     inputLabel: {
                       shrink: true,
                     },
@@ -782,6 +809,7 @@ const CargoReceiving = () => {
                 />
               </Grid>
 
+              {/* Only active warehouses are listed */}
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
                   fullWidth
@@ -823,6 +851,7 @@ const CargoReceiving = () => {
                 </TextField>
               </Grid>
 
+              {/* Optional notes */}
               <Grid size={{ xs: 12 }}>
                 <TextField
                   fullWidth
@@ -856,6 +885,7 @@ const CargoReceiving = () => {
                 saving ? <CircularProgress size={18} /> : undefined
               }
             >
+              {/* Button text depends on the saving state and form mode */}
               {saving
                 ? "Saving..."
                 : editRecord
@@ -886,6 +916,7 @@ const CargoReceiving = () => {
                 gap: 2,
               }}
             >
+              {/* Build label-value pairs and render each as one row */}
               {[
                 ["Receiving Reference", viewRecord.receivingReferenceNumber],
                 ["Booking Reference", viewRecord.cargoBookingReference],

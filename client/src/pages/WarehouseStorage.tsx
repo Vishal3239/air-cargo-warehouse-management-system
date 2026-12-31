@@ -1,4 +1,6 @@
+// React and its hooks for state, side effects, and memoized values
 import React, { useEffect, useMemo, useState } from "react";
+// Material UI components used to build the cards, tabs, tables, and dialogs
 import {
   Alert,
   Box,
@@ -32,6 +34,7 @@ import {
   Tooltip,
 } from "@mui/material";
 
+// Material UI icons used in buttons, cards, and tabs
 import {
   Warehouse,
   Inventory2,
@@ -52,10 +55,13 @@ import {
   Assignment,
 } from "@mui/icons-material";
 
+// Pre-configured API client used for all backend requests
 import api from "../services/api";
 
+// Generic object type used for records returned by the backend
 type AnyRecord = Record<string, any>;
 
+// Statuses that can be selected in the status update dialog
 const statusOptions = [
   "RECEIVED",
   "PENDING_INSPECTION",
@@ -66,6 +72,7 @@ const statusOptions = [
   "DAMAGED",
 ];
 
+// Returns the list from a response, whatever shape the API wraps it in
 const getArray = (response: any): AnyRecord[] => {
   if (Array.isArray(response)) return response;
   if (Array.isArray(response?.data)) return response.data;
@@ -75,14 +82,17 @@ const getArray = (response: any): AnyRecord[] => {
   return [];
 };
 
+// Picks the most useful error message available
 const getErrorMessage = (error: any) =>
   error?.response?.data?.message ||
   error?.response?.data?.error ||
   error?.message ||
   "Something went wrong";
 
+// Returns the record's id, or an empty string
 const getId = (item: AnyRecord) => item?.id ?? "";
 
+// Returns the first available reference number for a cargo record
 const getCargoReference = (item: AnyRecord) =>
   item?.cargoReferenceNumber ||
   item?.receivingReferenceNumber ||
@@ -90,15 +100,18 @@ const getCargoReference = (item: AnyRecord) =>
   item?.id ||
   "N/A";
 
+// Returns a display name for a storage location
 const getLocationName = (item: AnyRecord) =>
   item?.storageLocation ||
   item?.locationName ||
   item?.warehouseSection ||
   "Unassigned";
 
+// Returns a display name for a warehouse zone
 const getZoneName = (item: AnyRecord) =>
   item?.zoneName || item?.name || "Unnamed Zone";
 
+// Maps a cargo status to a Chip color
 const getStatusColor = (status: string): any => {
   switch (status) {
     case "STORED":
@@ -116,6 +129,7 @@ const getStatusColor = (status: string): any => {
   }
 };
 
+// Reusable summary card with a title, value, subtitle, and colored icon
 const StatCard = ({
   title,
   value,
@@ -157,6 +171,7 @@ const StatCard = ({
           </Typography>
         </Box>
 
+        {/* Icon box with a light tint of the same color */}
         <Box
           sx={{
             width: 50,
@@ -177,9 +192,12 @@ const StatCard = ({
   </Card>
 );
 
+// Main page: manage warehouse capacity, cargo, zones, locations, and movements
 export default function WarehouseStorage() {
+  // Index of the active tab
   const [tab, setTab] = useState(0);
 
+  // Data fetched from the backend
   const [warehouses, setWarehouses] = useState<AnyRecord[]>([]);
   const [zones, setZones] = useState<AnyRecord[]>([]);
   const [locations, setLocations] = useState<AnyRecord[]>([]);
@@ -187,15 +205,18 @@ export default function WarehouseStorage() {
   const [receiving, setReceiving] = useState<AnyRecord[]>([]);
   const [movements, setMovements] = useState<AnyRecord[]>([]);
 
+  // Loading flag and inventory search text
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
 
+  // Popup notification state
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
     severity: "success" as "success" | "error",
   });
 
+  // Dialog visibility flags and the zone being edited
   const [zoneDialog, setZoneDialog] = useState(false);
   const [editingZone, setEditingZone] = useState<AnyRecord | null>(null);
   const [locationDialog, setLocationDialog] = useState(false);
@@ -203,14 +224,17 @@ export default function WarehouseStorage() {
   const [transferDialog, setTransferDialog] = useState(false);
   const [statusDialog, setStatusDialog] = useState(false);
 
+  // Location being edited (null means a new location is being added)
   const [editingLocation, setEditingLocation] = useState<AnyRecord | null>(
     null,
   );
 
+  // Inventory record chosen for transfer or status update
   const [selectedInventory, setSelectedInventory] = useState<AnyRecord | null>(
     null,
   );
 
+  // Form values for each dialog
   const [zoneForm, setZoneForm] = useState({
     zoneName: "",
     warehouseId: "",
@@ -237,6 +261,7 @@ export default function WarehouseStorage() {
     currentStatus: "STORED",
   });
 
+  // Shows a snackbar notification
   const notify = (
     message: string,
     severity: "success" | "error" = "success",
@@ -244,10 +269,12 @@ export default function WarehouseStorage() {
     setSnackbar({ open: true, message, severity });
   };
 
+  // Loads all page data in parallel
   const loadData = async () => {
     setLoading(true);
 
     try {
+      // allSettled lets the successful requests load even if others fail
       const results = await Promise.allSettled([
         api.get("/warehouses"),
         api.get("/warehouse-zones"),
@@ -257,6 +284,7 @@ export default function WarehouseStorage() {
         api.get("/cargo-movements"),
       ]);
 
+      // Results are in the same order as the requests above
       const [
         warehouseResult,
         zoneResult,
@@ -266,6 +294,7 @@ export default function WarehouseStorage() {
         movementResult,
       ] = results;
 
+      // Update state only for the requests that succeeded
       if (warehouseResult.status === "fulfilled")
         setWarehouses(getArray(warehouseResult.value.data));
 
@@ -296,10 +325,12 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Load data once when the page first mounts
   useEffect(() => {
     loadData();
   }, []);
 
+  // Combined capacity figures across all warehouses
   const totalCapacity = warehouses.reduce(
     (sum, warehouse) => sum + Number(warehouse.totalStorageCapacity || 0),
     0,
@@ -310,8 +341,10 @@ export default function WarehouseStorage() {
     0,
   );
 
+  // Never allow used capacity to go below zero
   const usedCapacity = Math.max(totalCapacity - availableCapacity, 0);
 
+  // Usage percentage, capped at 100
   const utilization =
     totalCapacity > 0 ? Math.min((usedCapacity / totalCapacity) * 100, 100) : 0;
 
@@ -319,6 +352,7 @@ export default function WarehouseStorage() {
     (item) => item.currentStatus === "STORED",
   ).length;
 
+  // Inventory records matching the search text
   const filteredInventory = useMemo(() => {
     const query = search.toLowerCase().trim();
 
@@ -338,6 +372,7 @@ export default function WarehouseStorage() {
     );
   }, [inventory, search]);
 
+  // Creates a new zone or updates the one being edited
   const handleSaveZone = async () => {
     const zoneName = zoneForm.zoneName.trim();
     if (!zoneName || !zoneForm.warehouseId) {
@@ -360,6 +395,7 @@ export default function WarehouseStorage() {
         notify("Warehouse zone created successfully.");
       }
 
+      // Close the dialog, reset the form, and refresh
       setZoneDialog(false);
       setEditingZone(null);
       setZoneForm({ zoneName: "", warehouseId: "" });
@@ -369,6 +405,7 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Opens the zone dialog with the zone's existing values
   const openEditZone = (zone: AnyRecord) => {
     setEditingZone(zone);
     setZoneForm({
@@ -378,6 +415,7 @@ export default function WarehouseStorage() {
     setZoneDialog(true);
   };
 
+  // Deletes a zone after the user confirms
   const handleDeleteZone = async (zone: AnyRecord) => {
     const zoneName = getZoneName(zone);
     if (
@@ -397,7 +435,9 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Creates a new storage location or updates the one being edited
   const handleSaveLocation = async () => {
+    // All four fields are required
     if (
       !locationForm.storageLocation.trim() ||
       !locationForm.warehouseSection.trim() ||
@@ -432,6 +472,7 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Opens the location dialog with the location's existing values
   const openEditLocation = (location: AnyRecord) => {
     setEditingLocation(location);
 
@@ -445,6 +486,7 @@ export default function WarehouseStorage() {
     setLocationDialog(true);
   };
 
+  // Deletes a storage location after the user confirms
   const handleDeleteLocation = async (location: AnyRecord) => {
     if (
       !window.confirm(`Delete storage location "${getLocationName(location)}"?`)
@@ -461,6 +503,7 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Assigns a received cargo record to a storage location
   const handleAllocateCargo = async () => {
     if (!allocationForm.cargoReceivingId || !allocationForm.storageLocationId) {
       notify("Select cargo and storage location.", "error");
@@ -483,6 +526,7 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Moves the selected cargo to another location by recording a movement
   const handleTransferCargo = async () => {
     if (!selectedInventory || !transferForm.storageLocationId) {
       notify("Select destination location.", "error");
@@ -518,6 +562,7 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Updates the status of the selected cargo
   const handleUpdateStatus = async () => {
     if (!selectedInventory) return;
 
@@ -535,19 +580,23 @@ export default function WarehouseStorage() {
     }
   };
 
+  // Number of storage locations in a zone
   const getZoneLocationCount = (zoneId: string) =>
     locations.filter((location) => location.zoneId === zoneId).length;
 
+  // Name of the warehouse a zone belongs to
   const getZoneWarehouse = (zone: AnyRecord) =>
     warehouses.find((warehouse) => warehouse.id === zone.warehouseId)
       ?.warehouseName || "N/A";
 
+  // Lookup helpers by id
   const getLocationById = (locationId: string) =>
     locations.find((location) => location.id === locationId);
 
   const getReceivingById = (receivingId: string) =>
     receiving.find((item) => item.id === receivingId);
 
+  // Shared style for the main panels
   const panelStyle = {
     border: "1px solid #e5eaf2",
     borderRadius: "12px",
@@ -599,6 +648,7 @@ export default function WarehouseStorage() {
         </Stack>
       </Stack>
 
+      {/* Thin progress bar while data is loading */}
       {loading && <LinearProgress sx={{ mb: 2, borderRadius: "8px" }} />}
 
       {/* DASHBOARD STATS */}
@@ -661,6 +711,7 @@ export default function WarehouseStorage() {
               </Typography>
             </Box>
 
+            {/* Shows a warning style at 90% usage or higher */}
             <Chip
               icon={utilization >= 90 ? <Warning /> : <CheckCircle />}
               label={`${utilization.toFixed(1)}% Utilized`}
@@ -767,8 +818,10 @@ export default function WarehouseStorage() {
                 </Button>
               </Stack>
 
+              {/* One card per warehouse */}
               <Grid container spacing={2}>
                 {warehouses.map((warehouse) => {
+                  // Capacity figures for this warehouse only
                   const total = Number(warehouse.totalStorageCapacity || 0);
 
                   const available = Number(
@@ -1028,6 +1081,7 @@ export default function WarehouseStorage() {
                               sx={{ justifyContent: "flex-end" }}
                               spacing={0.5}
                             >
+                              {/* Opens the transfer dialog */}
                               <Tooltip title="Transfer Cargo">
                                 <IconButton
                                   color="primary"
@@ -1040,6 +1094,7 @@ export default function WarehouseStorage() {
                                 </IconButton>
                               </Tooltip>
 
+                              {/* Opens the status dialog with the current status */}
                               <Tooltip title="Update Status">
                                 <IconButton
                                   color="success"
@@ -1101,6 +1156,7 @@ export default function WarehouseStorage() {
                   <Button
                     variant="contained"
                     startIcon={<Add />}
+                    // Reset the form before adding a new location
                     onClick={() => {
                       setEditingLocation(null);
                       setLocationForm({
@@ -1121,6 +1177,7 @@ export default function WarehouseStorage() {
                 Warehouse Zones
               </Typography>
 
+              {/* One card per zone */}
               <Grid container spacing={2} sx={{ mb: 4 }}>
                 {zones.map((zone) => (
                   <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={zone.id}>
@@ -1230,6 +1287,7 @@ export default function WarehouseStorage() {
 
                   <TableBody>
                     {locations.map((location) => {
+                      // Number of cargo records stored at this location
                       const assigned = inventory.filter(
                         (item) => item.storageLocationId === location.id,
                       ).length;
@@ -1419,6 +1477,7 @@ export default function WarehouseStorage() {
                 setZoneForm({ ...zoneForm, warehouseId: e.target.value })
               }
             >
+              {/* Inactive warehouses are not listed */}
               {warehouses
                 .filter((warehouse) => warehouse.warehouseStatus !== "INACTIVE")
                 .map((warehouse) => (
@@ -1564,6 +1623,7 @@ export default function WarehouseStorage() {
                 })
               }
             >
+              {/* Only cargo that is not yet in inventory is listed */}
               {receiving
                 .filter(
                   (item) =>
@@ -1642,6 +1702,7 @@ export default function WarehouseStorage() {
                 <MenuItem
                   key={location.id}
                   value={location.id}
+                  // The current location cannot be chosen as the destination
                   disabled={
                     location.id === selectedInventory?.storageLocationId
                   }
@@ -1720,6 +1781,7 @@ export default function WarehouseStorage() {
         </DialogActions>
       </Dialog>
 
+      {/* Notification popup, closes automatically after 4 seconds */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}

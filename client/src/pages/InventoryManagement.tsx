@@ -1,6 +1,10 @@
+// React hooks for state, side effects, and memoized values
 import { useEffect, useMemo, useState } from "react";
+// axios is imported here to detect Axios errors
 import axios from "axios";
+// Pre-configured API client used for all backend requests
 import api from "../services/api";
+// Material UI components used to build the cards, table, filters, and dialogs
 import {
   Alert,
   Avatar,
@@ -37,6 +41,7 @@ import {
   Typography,
 } from "@mui/material";
 
+// Material UI icons
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import SearchOutlinedIcon from "@mui/icons-material/SearchOutlined";
 import RefreshOutlinedIcon from "@mui/icons-material/RefreshOutlined";
@@ -54,6 +59,7 @@ import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined
 import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import InventoryOutlinedIcon from "@mui/icons-material/InventoryOutlined";
 
+// All possible inventory statuses (used in the filter and edit dropdowns)
 const STATUS_OPTIONS = [
   "RECEIVED",
   "PENDING_INSPECTION",
@@ -65,8 +71,10 @@ const STATUS_OPTIONS = [
   "DAMAGED",
 ] as const;
 
+// Union type built from the STATUS_OPTIONS values
 type InventoryStatus = (typeof STATUS_OPTIONS)[number];
 
+// Shape of a warehouse inventory record returned by the backend
 interface InventoryRecord {
   id: string;
   cargoReceivingId: string;
@@ -79,6 +87,7 @@ interface InventoryRecord {
   totalWeight: number;
   receivingDate: string;
   currentStatus: InventoryStatus;
+  // Details captured when the cargo was received
   cargoReceiving?: {
     id?: string;
     receivingReferenceNumber?: string;
@@ -96,6 +105,7 @@ interface InventoryRecord {
     remarks?: string;
     warehouseId?: string;
   };
+  // Where the cargo is stored, including its zone and warehouse
   storageLocation?: {
     id?: string;
     storageLocation?: string;
@@ -114,6 +124,7 @@ interface InventoryRecord {
   };
 }
 
+// A storage location that can be chosen while editing
 interface StorageLocation {
   id: string;
   storageLocation: string;
@@ -130,6 +141,7 @@ interface StorageLocation {
   };
 }
 
+// Maps each status to a Chip color
 const STATUS_COLORS: Record<
   InventoryStatus,
   "default" | "info" | "warning" | "success" | "error" | "secondary"
@@ -144,6 +156,7 @@ const STATUS_COLORS: Record<
   DAMAGED: "error",
 };
 
+// Maps each status to a readable label
 const STATUS_LABELS: Record<InventoryStatus, string> = {
   RECEIVED: "Received",
   PENDING_INSPECTION: "Pending Inspection",
@@ -155,22 +168,27 @@ const STATUS_LABELS: Record<InventoryStatus, string> = {
   DAMAGED: "Damaged",
 };
 
+// Returns the Chip color for a status, with a fallback for unknown values
 const getStatusColor = (status: InventoryStatus) =>
   STATUS_COLORS[status] || "default";
 
+// Returns the readable label, or the raw status if it is unknown
 const getStatusLabel = (status: InventoryStatus) =>
   STATUS_LABELS[status] || status;
 
+// Formats a weight using Indian number formatting, e.g. "1,25,000 KG"
 const formatWeight = (weight: number | undefined) =>
   `${Number(weight || 0).toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   })} KG`;
 
+// Formats a date as day, short month, and year
 const formatDate = (date: string | undefined) => {
   if (!date) return "-";
 
   const parsed = new Date(date);
 
+  // If the date is invalid, show the original string
   if (Number.isNaN(parsed.getTime())) return date;
 
   return parsed.toLocaleDateString("en-IN", {
@@ -180,11 +198,13 @@ const formatDate = (date: string | undefined) => {
   });
 };
 
+// Prefers the receiving reference number, then the cargo reference number
 const getCargoRef = (item: InventoryRecord) =>
   item.cargoReceiving?.receivingReferenceNumber ||
   item.cargoReferenceNumber ||
   "-";
 
+// Builds a "Zone / Section / Rack / Location" string, skipping empty parts
 const getLocationName = (item: InventoryRecord) => {
   const location = item.storageLocation;
 
@@ -200,6 +220,7 @@ const getLocationName = (item: InventoryRecord) => {
     .join(" / ");
 };
 
+// Extracts a readable message from an Axios error or a normal error
 const getErrorMessage = (error: unknown) => {
   if (axios.isAxiosError(error)) {
     return (
@@ -212,6 +233,7 @@ const getErrorMessage = (error: unknown) => {
   return error instanceof Error ? error.message : "Something went wrong";
 };
 
+// Reusable summary card with a title, value, subtitle, and colored icon
 const StatCard = ({
   title,
   value,
@@ -232,6 +254,7 @@ const StatCard = ({
       border: "1px solid #E8EDF4",
       borderRadius: "12px",
       transition: "0.2s",
+      // Slight lift effect on hover
       "&:hover": {
         boxShadow: "0 8px 24px rgba(20,40,80,0.07)",
         transform: "translateY(-2px)",
@@ -240,17 +263,27 @@ const StatCard = ({
   >
     <CardContent sx={{ p: 2.5 }}>
       <Stack
-        direction="row" sx={{ justifyContent: "space-between", alignItems: "flex-start" }}
+        direction="row"
+        sx={{ justifyContent: "space-between", alignItems: "flex-start" }}
         spacing={2}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 500 }}>
+          <Typography
+            variant="body2"
+            sx={{ color: "text.secondary", fontWeight: 500 }}
+          >
             {title}
           </Typography>
 
           <Typography
             variant="h4"
-            sx={{ fontWeight: 800, color: "#172B4D", mt: 1, fontSize: 24, whiteSpace: "nowrap" }}
+            sx={{
+              fontWeight: 800,
+              color: "#172B4D",
+              mt: 1,
+              fontSize: 24,
+              whiteSpace: "nowrap",
+            }}
           >
             {value}
           </Typography>
@@ -279,38 +312,48 @@ const StatCard = ({
   </Card>
 );
 
+// Main page: view, search, filter, update, and delete inventory records
 export default function InventoryManagement() {
+  // Data fetched from the server
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
   const [locations, setLocations] = useState<StorageLocation[]>([]);
 
+  // Loading flags for the inventory and the storage locations
   const [loading, setLoading] = useState(true);
   const [locationLoading, setLocationLoading] = useState(false);
 
+  // Search and filter values
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
 
+  // Pagination values (page index starts at 0)
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
 
+  // Record chosen for viewing, editing, or deleting
   const [selectedItem, setSelectedItem] = useState<InventoryRecord | null>(
     null,
   );
 
+  // Dialog visibility flags
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
+  // Edit form values; "saving" is shared by update and delete
   const [editLocation, setEditLocation] = useState("");
   const [editStatus, setEditStatus] = useState<InventoryStatus>("STORED");
   const [saving, setSaving] = useState(false);
 
+  // Popup notification state
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
     severity: "success" as "success" | "error" | "info",
   });
 
+  // Shows a snackbar notification
   const showMessage = (
     message: string,
     severity: "success" | "error" | "info" = "success",
@@ -322,6 +365,7 @@ export default function InventoryManagement() {
     });
   };
 
+  // Fetches all inventory records
   const fetchInventory = async () => {
     try {
       setLoading(true);
@@ -330,6 +374,7 @@ export default function InventoryManagement() {
 
       const records = response.data?.data;
 
+      // Guard against a response that is not an array
       setInventory(Array.isArray(records) ? records : []);
     } catch (error) {
       showMessage(getErrorMessage(error), "error");
@@ -338,6 +383,7 @@ export default function InventoryManagement() {
     }
   };
 
+  // Fetches all storage locations for the edit dropdown
   const fetchLocations = async () => {
     try {
       setLocationLoading(true);
@@ -354,11 +400,13 @@ export default function InventoryManagement() {
     }
   };
 
+  // Load data once when the page first mounts
   useEffect(() => {
     fetchInventory();
     fetchLocations();
   }, []);
 
+  // Unique warehouse names for the warehouse filter
   const warehouseNames = useMemo(
     () =>
       Array.from(
@@ -371,6 +419,7 @@ export default function InventoryManagement() {
     [inventory],
   );
 
+  // Records matching the search text and both filters
   const filteredInventory = useMemo(() => {
     const query = search.toLowerCase().trim();
 
@@ -387,13 +436,13 @@ export default function InventoryManagement() {
         statusFilter === "ALL" || item.currentStatus === statusFilter;
 
       const matchesWarehouse =
-        warehouseFilter === "ALL" ||
-        item.warehouseName === warehouseFilter;
+        warehouseFilter === "ALL" || item.warehouseName === warehouseFilter;
 
       return matchesSearch && matchesStatus && matchesWarehouse;
     });
   }, [inventory, search, statusFilter, warehouseFilter]);
 
+  // Summary figures for the stat cards (based on all records, not filtered ones)
   const totalWeight = inventory.reduce(
     (sum, item) => sum + Number(item.totalWeight || 0),
     0,
@@ -413,6 +462,7 @@ export default function InventoryManagement() {
     (item) => item.currentStatus === "DAMAGED",
   ).length;
 
+  // Opens the edit dialog with the record's current values
   const handleEdit = (item: InventoryRecord) => {
     setSelectedItem(item);
     setEditLocation(item.storageLocationId);
@@ -424,6 +474,7 @@ export default function InventoryManagement() {
   // first because two warehouses can share the same name.
   const editableLocations = locations.filter((location) => {
     if (!selectedItem) return false;
+    // Always keep the current location in the list
     if (location.id === selectedItem.storageLocationId) return true;
 
     const itemWarehouseId =
@@ -436,11 +487,13 @@ export default function InventoryManagement() {
       return itemWarehouseId === locationWarehouseId;
     }
 
+    // Fall back to the warehouse name when an ID is missing
     return (
       location.zone?.warehouse?.warehouseName === selectedItem.warehouseName
     );
   });
 
+  // Saves the new location and status of the selected record
   const handleUpdate = async () => {
     if (!selectedItem) return;
 
@@ -455,6 +508,7 @@ export default function InventoryManagement() {
       showMessage("Inventory updated successfully");
       setEditOpen(false);
 
+      // Refresh the table with the latest data
       await fetchInventory();
     } catch (error) {
       showMessage(getErrorMessage(error), "error");
@@ -463,6 +517,7 @@ export default function InventoryManagement() {
     }
   };
 
+  // Deletes the selected inventory record
   const handleDelete = async () => {
     if (!selectedItem) return;
 
@@ -490,6 +545,7 @@ export default function InventoryManagement() {
   );
   const currentPage = Math.min(page, lastPage);
 
+  // Rows visible on the current page
   const paginatedInventory = filteredInventory.slice(
     currentPage * rowsPerPage,
     currentPage * rowsPerPage + rowsPerPage,
@@ -511,6 +567,7 @@ export default function InventoryManagement() {
           <Button
             variant="outlined"
             startIcon={<RefreshOutlinedIcon />}
+            // Reload both inventory and locations
             onClick={() => {
               fetchInventory();
               fetchLocations();
@@ -579,6 +636,7 @@ export default function InventoryManagement() {
           overflow: "hidden",
         }}
       >
+        {/* Table header: heading, search box, and filters */}
         <Box
           sx={{
             p: 2.5,
@@ -586,11 +644,18 @@ export default function InventoryManagement() {
           }}
         >
           <Stack
-            direction={{ xs: "column", lg: "row" }} sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", lg: "center" } }}
+            direction={{ xs: "column", lg: "row" }}
+            sx={{
+              justifyContent: "space-between",
+              alignItems: { xs: "stretch", lg: "center" },
+            }}
             spacing={2}
           >
             <Box>
-              <Typography variant="h6" sx={{ fontWeight: 750, color: "#172B4D" }}>
+              <Typography
+                variant="h6"
+                sx={{ fontWeight: 750, color: "#172B4D" }}
+              >
                 Cargo Inventory
               </Typography>
 
@@ -611,19 +676,21 @@ export default function InventoryManagement() {
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
+                  // Go back to the first page whenever the search changes
                   setPage(0);
                 }}
                 slotProps={{
                   input: {
                     startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchOutlinedIcon color="action" />
-                    </InputAdornment>
-                  ),
+                      <InputAdornment position="start">
+                        <SearchOutlinedIcon color="action" />
+                      </InputAdornment>
+                    ),
                   },
                 }}
               />
 
+              {/* Status filter */}
               <FormControl size="small" sx={{ minWidth: 165 }}>
                 <InputLabel>Status</InputLabel>
 
@@ -645,6 +712,7 @@ export default function InventoryManagement() {
                 </Select>
               </FormControl>
 
+              {/* Warehouse filter */}
               <FormControl size="small" sx={{ minWidth: 165 }}>
                 <InputLabel>Warehouse</InputLabel>
 
@@ -669,6 +737,7 @@ export default function InventoryManagement() {
           </Stack>
         </Box>
 
+        {/* Inventory table */}
         <TableContainer sx={{ overflowX: "auto" }}>
           <Table sx={{ minWidth: 860, "& .MuiTableCell-root": { px: 1.5 } }}>
             <TableHead>
@@ -695,6 +764,7 @@ export default function InventoryManagement() {
             </TableHead>
 
             <TableBody>
+              {/* Three cases: loading, no results, or data rows */}
               {loading ? (
                 <TableRow>
                   <TableCell colSpan={7} align="center" sx={{ py: 7 }}>
@@ -727,7 +797,10 @@ export default function InventoryManagement() {
                       No inventory records found
                     </Typography>
 
-                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    <Typography
+                      variant="body2"
+                      sx={{ color: "text.secondary" }}
+                    >
                       Try changing your search or filters.
                     </Typography>
                   </TableCell>
@@ -744,8 +817,10 @@ export default function InventoryManagement() {
                       },
                     }}
                   >
+                    {/* Cargo and booking references */}
                     <TableCell>
-                      <Typography sx={{ fontWeight: 700, color: "#2857B8", fontSize: 13 }}
+                      <Typography
+                        sx={{ fontWeight: 700, color: "#2857B8", fontSize: 13 }}
                       >
                         {getCargoRef(item)}
                       </Typography>
@@ -755,8 +830,13 @@ export default function InventoryManagement() {
                       </Typography>
                     </TableCell>
 
+                    {/* Warehouse name and storage location */}
                     <TableCell sx={{ minWidth: 190 }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: "center" }}
+                      >
                         <Avatar
                           sx={{
                             width: 32,
@@ -775,7 +855,11 @@ export default function InventoryManagement() {
 
                           <Typography
                             variant="caption"
-                            sx={{ color: "text.secondary", display: "block", maxWidth: 220 }}
+                            sx={{
+                              color: "text.secondary",
+                              display: "block",
+                              maxWidth: 220,
+                            }}
                           >
                             {getLocationName(item)}
                           </Typography>
@@ -783,9 +867,11 @@ export default function InventoryManagement() {
                       </Stack>
                     </TableCell>
 
+                    {/* Long descriptions are cut off with "..." */}
                     <TableCell sx={{ maxWidth: 160 }}>
                       <Typography
-                        sx={{ fontSize: 13,
+                        sx={{
+                          fontSize: 13,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
@@ -795,6 +881,7 @@ export default function InventoryManagement() {
                       </Typography>
                     </TableCell>
 
+                    {/* Weight and package count */}
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                       <Typography sx={{ fontWeight: 650, fontSize: 13 }}>
                         {formatWeight(item.totalWeight)}
@@ -803,13 +890,19 @@ export default function InventoryManagement() {
                         variant="caption"
                         sx={{ color: "text.secondary" }}
                       >
-                        {Number(item.totalPackages || 0).toLocaleString("en-IN")}{" "}
+                        {Number(item.totalPackages || 0).toLocaleString(
+                          "en-IN",
+                        )}{" "}
                         pkgs
                       </Typography>
                     </TableCell>
 
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <Stack direction="row" spacing={0.7} sx={{ alignItems: "center" }}>
+                      <Stack
+                        direction="row"
+                        spacing={0.7}
+                        sx={{ alignItems: "center" }}
+                      >
                         <CalendarMonthOutlinedIcon
                           sx={{ fontSize: 16, color: "#8391A7" }}
                         />
@@ -833,10 +926,12 @@ export default function InventoryManagement() {
                       />
                     </TableCell>
 
+                    {/* View, edit, and delete actions */}
                     <TableCell align="center">
                       <Stack
                         direction="row"
-                        spacing={0.5} sx={{ justifyContent: "center" }}
+                        spacing={0.5}
+                        sx={{ justifyContent: "center" }}
                       >
                         <Tooltip title="View Details">
                           <IconButton
@@ -882,6 +977,7 @@ export default function InventoryManagement() {
           </Table>
         </TableContainer>
 
+        {/* Pagination controls */}
         <TablePagination
           component="div"
           count={filteredInventory.length}
@@ -1038,6 +1134,7 @@ export default function InventoryManagement() {
             <Button
               variant="contained"
               startIcon={<EditOutlinedIcon />}
+              // Switch from the details dialog to the edit dialog
               onClick={() => {
                 setDetailsOpen(false);
                 handleEdit(selectedItem);
@@ -1053,6 +1150,7 @@ export default function InventoryManagement() {
       {/* Edit Dialog */}
       <Dialog
         open={editOpen}
+        // Prevent closing while saving
         onClose={() => !saving && setEditOpen(false)}
         fullWidth
         maxWidth="sm"
@@ -1069,6 +1167,7 @@ export default function InventoryManagement() {
 
         <DialogContent dividers>
           <Stack spacing={2.5} sx={{ pt: 1 }}>
+            {/* Read-only summary of the cargo being edited */}
             <Paper
               variant="outlined"
               sx={{ p: 2, borderRadius: "8px", bgcolor: "#F8FAFD" }}
@@ -1081,11 +1180,15 @@ export default function InventoryManagement() {
                 {selectedItem && getCargoRef(selectedItem)}
               </Typography>
 
-              <Typography variant="body2" sx={{ color: "text.secondary", mt: 1 }}>
+              <Typography
+                variant="body2"
+                sx={{ color: "text.secondary", mt: 1 }}
+              >
                 {selectedItem?.cargoDescription}
               </Typography>
             </Paper>
 
+            {/* Storage location (same warehouse only) */}
             <FormControl fullWidth>
               <InputLabel>Storage Location</InputLabel>
 
@@ -1096,20 +1199,21 @@ export default function InventoryManagement() {
                 disabled={locationLoading}
               >
                 {editableLocations.map((location) => (
-                    <MenuItem key={location.id} value={location.id}>
-                      {[
-                        location.zone?.zoneName,
-                        location.warehouseSection,
-                        location.rack,
-                        location.storageLocation,
-                      ]
-                        .filter(Boolean)
-                        .join(" / ")}
-                    </MenuItem>
-                  ))}
+                  <MenuItem key={location.id} value={location.id}>
+                    {[
+                      location.zone?.zoneName,
+                      location.warehouseSection,
+                      location.rack,
+                      location.storageLocation,
+                    ]
+                      .filter(Boolean)
+                      .join(" / ")}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
 
+            {/* Inventory status */}
             <FormControl fullWidth>
               <InputLabel>Inventory Status</InputLabel>
 
@@ -1128,10 +1232,10 @@ export default function InventoryManagement() {
               </Select>
             </FormControl>
 
+            {/* Tells the user to use Cargo Movement for another warehouse */}
             <Alert severity="info">
-              Cargo ko doosre warehouse mein move karne ke liye Cargo Movement
-              module use karein. Is update mein location same warehouse ki honi
-              chahiye.
+              To move cargo to another warehouse, use the Cargo Movement module.
+              In this update, the location must belong to the same warehouse.
             </Alert>
           </Stack>
         </DialogContent>
@@ -1185,8 +1289,8 @@ export default function InventoryManagement() {
         <DialogContent>
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Are you sure you want to delete cargo record{" "}
-            <strong>{selectedItem && getCargoRef(selectedItem)}</strong>? This action
-            cannot be undone.
+            <strong>{selectedItem && getCargoRef(selectedItem)}</strong>? This
+            action cannot be undone.
           </Typography>
 
           <Alert severity="warning" sx={{ mt: 2 }}>
@@ -1220,6 +1324,7 @@ export default function InventoryManagement() {
       {/* Snackbar */}
       <Snackbar
         open={snackbar.open}
+        // Closes automatically after 4 seconds
         autoHideDuration={4000}
         onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
@@ -1237,6 +1342,7 @@ export default function InventoryManagement() {
   );
 }
 
+// Small labeled box used in the details dialog
 function DetailItem({
   label,
   value,
@@ -1255,12 +1361,19 @@ function DetailItem({
     >
       <Typography
         variant="caption"
-        sx={{ color: "text.secondary", fontWeight: 600, display: "block", mb: 0.7 }}
+        sx={{
+          color: "text.secondary",
+          fontWeight: 600,
+          display: "block",
+          mb: 0.7,
+        }}
       >
         {label}
       </Typography>
 
-      <Typography sx={{ fontWeight: 650, color: "#243B5A", overflowWrap: "anywhere" }}>
+      <Typography
+        sx={{ fontWeight: 650, color: "#243B5A", overflowWrap: "anywhere" }}
+      >
         {value ?? "-"}
       </Typography>
     </Box>

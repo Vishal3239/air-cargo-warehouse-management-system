@@ -1,5 +1,7 @@
+// React hooks for state and side effects
 import { useEffect, useState } from "react";
 
+// Material UI components used to build the dashboard layout
 import {
   Box,
   Card,
@@ -11,6 +13,7 @@ import {
   Chip,
 } from "@mui/material";
 
+// Material UI icons used in the summary cards and section titles
 import {
   Warehouse,
   Inventory2,
@@ -20,6 +23,7 @@ import {
   Storage,
 } from "@mui/icons-material";
 
+// API service function and response type for dashboard statistics
 import { getWarehouseDashboardStatistics } from "../services/dashboard.service";
 import type { WarehouseDashboardStatistics } from "../services/dashboard.service";
 
@@ -40,6 +44,7 @@ const Dashboard = () => {
    * Loading and error states are updated based on the API response.
    */
   useEffect(() => {
+    // An inner async function is used because useEffect cannot be async itself.
     const fetchStatistics = async (): Promise<void> => {
       try {
         setLoading(true);
@@ -55,6 +60,7 @@ const Dashboard = () => {
           "Unable to load dashboard statistics. Please check the backend server."
         );
       } finally {
+        // Stop the loader whether the request succeeds or fails.
         setLoading(false);
       }
     };
@@ -105,7 +111,7 @@ const Dashboard = () => {
     return (
       cargoStats.cargoStatusStatistics.find(
         (item: { status: string; count: number }) => item.status === status
-      )?.count ?? 0
+      )?.count ?? 0 // Default to 0 if the status is not in the response.
     );
   };
 
@@ -118,6 +124,7 @@ const Dashboard = () => {
   const readyForDispatch = getCargoStatusCount("READY_FOR_DISPATCH");
 
   // Calculate the percentage of warehouse capacity currently occupied.
+  // The check above zero avoids division by zero.
   const occupiedPercentage =
     capacityStats.totalStorageCapacity > 0
       ? (capacityStats.occupiedStorageCapacity /
@@ -210,6 +217,7 @@ const Dashboard = () => {
 
                 <Box
                   sx={{
+                    // Appending "15" to the hex color creates a light tint.
                     backgroundColor: `${card.color}15`,
                     color: card.color,
                     p: 1,
@@ -279,6 +287,7 @@ const Dashboard = () => {
               mb: 3,
             }}
           >
+            {/* Total capacity */}
             <Box>
               <Typography
                 variant="body2"
@@ -295,6 +304,7 @@ const Dashboard = () => {
               </Typography>
             </Box>
 
+            {/* Available capacity */}
             <Box>
               <Typography
                 variant="body2"
@@ -315,6 +325,7 @@ const Dashboard = () => {
               </Typography>
             </Box>
 
+            {/* Occupied capacity */}
             <Box>
               <Typography
                 variant="body2"
@@ -339,6 +350,7 @@ const Dashboard = () => {
           {/* Visualize the percentage of warehouse capacity in use. */}
           <LinearProgress
             variant="determinate"
+            // Clamp the value between 0 and 100.
             value={Math.min(Math.max(occupiedPercentage, 0), 100)}
             sx={{
               height: 10,

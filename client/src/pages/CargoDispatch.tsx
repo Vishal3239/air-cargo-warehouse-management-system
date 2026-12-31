@@ -47,8 +47,10 @@ import VerifiedUser from "@mui/icons-material/VerifiedUser";
 import Scale from "@mui/icons-material/Scale";
 import FlightTakeoff from "@mui/icons-material/FlightTakeoff";
 
+// Base URL of the backend API
 const API = "http://localhost:5000/api";
 
+// Inventory record returned by /warehouse-inventory
 interface Cargo {
   id: string;
   cargoReceivingId: string;
@@ -60,6 +62,7 @@ interface Cargo {
   currentStatus: string;
 }
 
+// Dispatch record returned by /cargo-dispatches
 interface Dispatch {
   id: string;
   dispatchReferenceNumber: string;
@@ -77,9 +80,10 @@ interface Dispatch {
 
 /* ---------- Helpers ---------- */
 
+// Pads a number to two digits, e.g. 5 -> "05"
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// Local date & time (IST etc.), UTC nahi
+// Returns a blank form pre-filled with the current local date and time (not UTC)
 const getEmptyForm = () => {
   const now = new Date();
 
@@ -93,6 +97,7 @@ const getEmptyForm = () => {
   };
 };
 
+// Formats a date as, for example, 31 Dec 2026
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -100,6 +105,7 @@ const formatDate = (value: string) =>
     year: "numeric",
   });
 
+// Formats a time in the 12-hour clock
 const formatTime = (value: string) =>
   new Date(value).toLocaleTimeString("en-IN", {
     hour: "2-digit",
@@ -107,15 +113,17 @@ const formatTime = (value: string) =>
     hour12: true,
   });
 
+// Checks whether the given date is today
 const isToday = (value: string) =>
   new Date(value).toDateString() === new Date().toDateString();
 
-// Lambi UUID ko chhota dikhane ke liye; baaki references as-is
+// Shortens long UUIDs for display; other reference formats are returned unchanged
 const shortRef = (value = "") =>
   /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value)
     ? value.slice(0, 8).toUpperCase()
     : value;
 
+// Returns the server's error message when available, otherwise a fallback
 const getErrorMessage = (error: unknown, fallback: string) =>
   axios.isAxiosError(error)
     ? error.response?.data?.message || error.message || fallback
@@ -123,7 +131,7 @@ const getErrorMessage = (error: unknown, fallback: string) =>
 
 /* ---------- Shared styles ---------- */
 
-// Radius px me diya hai taaki theme ka shape.borderRadius multiply na ho
+// Border radius is given in px so the theme's shape.borderRadius does not multiply it
 const panelSx = {
   borderRadius: "14px",
   border: "1px solid #e5eaf2",
@@ -139,8 +147,9 @@ const buttonSx = {
   whiteSpace: "nowrap",
 };
 
-/* ---------- Small components (main component ke bahar) ---------- */
+/* ---------- Reusable components (defined outside the page component) ---------- */
 
+// Card that shows a single statistic with an icon
 const StatCard = ({
   title,
   value,
@@ -176,6 +185,7 @@ const StatCard = ({
   </Card>
 );
 
+// Label and value pair used in the dialogs
 const Detail = ({ label, value }: { label: string; value: ReactNode }) => (
   <Box>
     <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
@@ -210,13 +220,16 @@ const CargoDispatch = () => {
 
   const [form, setForm] = useState(getEmptyForm);
 
+  // Cargo currently selected in the dispatch form
   const selectedCargo = cargoList.find(
     (c) => c.cargoReceivingId === form.cargoReceivingId
   );
 
+  // Updates a single form field
   const updateForm = (field: keyof typeof form, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
+  // Loads inventory and dispatch records in parallel
   const loadData = async () => {
     setLoading(true);
     setLoadError("");
@@ -246,21 +259,24 @@ const CargoDispatch = () => {
     }
   };
 
+  // Load data when the page first opens
   useEffect(() => {
     loadData();
   }, []);
 
   const openNewDispatch = () => {
-    setForm(getEmptyForm()); // har baar current date/time
+    setForm(getEmptyForm()); // Reset the form with the current date and time
     setFormError("");
     setSuccessMessage("");
     setOpenForm(true);
   };
 
+  // Prevent closing the dialog while a request is in progress
   const closeForm = () => {
     if (!submitting) setOpenForm(false);
   };
 
+  // Validates the form and creates the dispatch
   const handleSubmit = async () => {
     setFormError("");
 
@@ -279,7 +295,7 @@ const CargoDispatch = () => {
       return;
     }
 
-    // Selected date + selected time ko ek saath jodo (local time)
+    // Combine the selected date and time into one timestamp (local time)
     const dispatchAt = new Date(
       `${form.dispatchDate}T${form.dispatchTime}`
     ).toISOString();
@@ -307,6 +323,7 @@ const CargoDispatch = () => {
     }
   };
 
+  // Apply the search text and the date filter to the dispatch list
   const filteredDispatches = useMemo(() => {
     const text = search.trim().toLowerCase();
 
@@ -328,6 +345,7 @@ const CargoDispatch = () => {
     });
   }, [dispatches, search, filter]);
 
+  // Values shown in the statistic cards
   const todayCount = dispatches.filter((d) => isToday(d.dispatchDate)).length;
 
   const totalWeight = dispatches.reduce(
@@ -364,7 +382,7 @@ const CargoDispatch = () => {
 
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: "#f7f9fc", minHeight: "100%" }}>
-      {/* HEADER (title app ke top bar me pehle se hai) */}
+      {/* Header (the page title is already shown in the app's top bar) */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={2}
@@ -417,7 +435,7 @@ const CargoDispatch = () => {
         </Alert>
       )}
 
-      {/* STATISTICS */}
+      {/* Summary statistics */}
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         {stats.map((stat) => (
           <Grid key={stat.title} size={{ xs: 12, sm: 6, lg: 3 }}>
@@ -426,7 +444,7 @@ const CargoDispatch = () => {
         ))}
       </Grid>
 
-      {/* DISPATCH HISTORY */}
+      {/* Dispatch history table with search and filter */}
       <Paper elevation={0} sx={{ ...panelSx, overflow: "hidden" }}>
         <Stack
           direction={{ xs: "column", md: "row" }}
@@ -626,7 +644,7 @@ const CargoDispatch = () => {
         </Box>
       </Paper>
 
-      {/* CREATE DISPATCH FORM */}
+      {/* Dialog: create a new dispatch */}
       <Dialog open={openForm} onClose={closeForm} fullWidth maxWidth="md">
         <DialogTitle component="div">
           <Stack
@@ -841,7 +859,7 @@ const CargoDispatch = () => {
         </DialogActions>
       </Dialog>
 
-      {/* DISPATCH DETAILS */}
+      {/* Dialog: view dispatch details */}
       <Dialog
         open={Boolean(selectedDispatch)}
         onClose={() => setSelectedDispatch(null)}

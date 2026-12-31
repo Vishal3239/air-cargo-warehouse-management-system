@@ -47,10 +47,12 @@ import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import WarningAmberOutlined from "@mui/icons-material/WarningAmberOutlined";
 import CancelOutlined from "@mui/icons-material/CancelOutlined";
 
-// TYPES
+// ---------- Types and constants ----------
 
+// Possible states of an inspection
 type InspectionStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+// Cargo receiving record
 interface CargoReceiving {
   id: string;
   receivingReferenceNumber: string;
@@ -68,6 +70,7 @@ interface CargoReceiving {
   remarks?: string;
 }
 
+// Inspection record returned by the backend
 interface CargoInspection {
   id: string;
   inspectionReferenceNumber: string;
@@ -85,6 +88,7 @@ interface CargoInspection {
   updatedAt?: string;
 }
 
+// Values held by the create/edit form (weight is kept as text while typing)
 interface InspectionForm {
   cargoReceivingId: string;
   inspectorName: string;
@@ -95,6 +99,7 @@ interface InspectionForm {
   inspectionStatus: InspectionStatus;
 }
 
+// Default values for a new inspection
 const INITIAL_FORM: InspectionForm = {
   cargoReceivingId: "",
   inspectorName: "",
@@ -105,12 +110,14 @@ const INITIAL_FORM: InspectionForm = {
   inspectionStatus: "PENDING",
 };
 
+// Options for the status dropdowns
 const STATUS_OPTIONS: InspectionStatus[] = [
   "PENDING",
   "APPROVED",
   "REJECTED",
 ];
 
+// Options for the package condition dropdown
 const CONDITION_OPTIONS = [
   "GOOD",
   "DAMAGED",
@@ -121,6 +128,7 @@ const CONDITION_OPTIONS = [
   "OTHER",
 ];
 
+// Returns the chip colour for an inspection status
 const getStatusColor = (
   status: InspectionStatus,
 ): "warning" | "success" | "error" => {
@@ -134,9 +142,11 @@ const getStatusColor = (
   }
 };
 
+// Replaces underscores with spaces, e.g. PARTIALLY_DAMAGED -> PARTIALLY DAMAGED
 const formatStatus = (status: string) =>
   status.replaceAll("_", " ");
 
+// Formats a date as, for example, 31 Dec 2026
 const formatDate = (date?: string) => {
   if (!date) return "-";
 
@@ -147,16 +157,18 @@ const formatDate = (date?: string) => {
   });
 };
 
-// Backend sends UUIDs; show a short form in the table.
+// The backend sends UUIDs, so show a shortened form in the table
 const shortRef = (ref?: string) =>
   ref && /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(ref)
     ? ref.slice(0, 8).toUpperCase()
     : (ref ?? "-");
 
+// Prefers the receiving reference number over the cargo reference
 const getCargoRef = (item: CargoInspection) =>
   item.cargoReceiving?.receivingReferenceNumber ??
   shortRef(item.cargoReferenceNumber);
 
+// Returns up to two initials for the inspector's avatar
 const getInitials = (name: string) =>
   name
     .split(" ")
@@ -190,8 +202,9 @@ export default function CargoInspection() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  // API
+  // ---------- API calls ----------
 
+  // Loads all inspection records
   const fetchInspections = async () => {
     try {
       setLoading(true);
@@ -207,6 +220,7 @@ export default function CargoInspection() {
     }
   };
 
+  // Loads receiving records for the form dropdown
   const fetchReceivings = async () => {
     try {
       const response = await api.get("/cargo-receiving");
@@ -217,12 +231,13 @@ export default function CargoInspection() {
     }
   };
 
+  // Load data when the page first opens
   useEffect(() => {
     fetchInspections();
     fetchReceivings();
   }, []);
 
-  // STATISTICS
+  // ---------- Statistics: record counts by inspection status ----------
 
   const stats = useMemo(() => {
     return {
@@ -242,7 +257,7 @@ export default function CargoInspection() {
     };
   }, [inspections]);
 
-  // FILTERING
+  // ---------- Search, status filter and pagination ----------
 
   const filteredInspections = useMemo(() => {
     return inspections.filter((item) => {
@@ -268,7 +283,7 @@ export default function CargoInspection() {
     });
   }, [inspections, search, statusFilter]);
 
-  // Stay on a valid page when rows are deleted or filtered out.
+  // Stay on a valid page when rows are deleted or filtered out
   const lastPage = Math.max(
     Math.ceil(filteredInspections.length / rowsPerPage) - 1,
     0,
@@ -280,8 +295,9 @@ export default function CargoInspection() {
     currentPage * rowsPerPage + rowsPerPage,
   );
 
-  // FORM
+  // ---------- Create and edit form ----------
 
+  // Opens an empty form for a new inspection
   const handleAdd = () => {
     setSelectedInspection(null);
     setForm(INITIAL_FORM);
@@ -289,6 +305,7 @@ export default function CargoInspection() {
     setError("");
   };
 
+  // Opens the form pre-filled with the selected inspection
   const handleEdit = (inspection: CargoInspection) => {
     setSelectedInspection(inspection);
 
@@ -306,6 +323,7 @@ export default function CargoInspection() {
     setError("");
   };
 
+  // Validates the form, then creates or updates the inspection
   const handleSave = async () => {
     setError("");
     setMessage("");
@@ -332,6 +350,7 @@ export default function CargoInspection() {
       return;
     }
 
+    // The receiving record is sent only when creating a new inspection
     const payload = {
       ...(selectedInspection
         ? {}
@@ -376,13 +395,15 @@ export default function CargoInspection() {
     }
   };
 
+  // Closes the form and clears any error
   const closeForm = () => {
     setFormOpen(false);
     setError("");
   };
 
-  // STATUS UPDATE
+  // ---------- Status update ----------
 
+  // Approves or rejects an inspection directly from the table
   const updateStatus = async (
     inspection: CargoInspection,
     status: InspectionStatus,
@@ -410,8 +431,9 @@ export default function CargoInspection() {
     }
   };
 
-  // DELETE
+  // ---------- Delete ----------
 
+  // Deletes the selected inspection after confirmation
   const handleDelete = async () => {
     if (!selectedInspection) return;
 
@@ -440,7 +462,7 @@ export default function CargoInspection() {
     }
   };
 
-  // UI
+  // ---------- User interface ----------
 
   return (
     <Box
@@ -450,7 +472,7 @@ export default function CargoInspection() {
         minHeight: "100vh",
       }}
     >
-      {/* PAGE ACTIONS (the title is shown in the top bar) */}
+      {/* Page actions (the page title is already shown in the top bar) */}
 
       <Stack direction="row" sx={{ justifyContent: "flex-end", mb: 2 }}>
         <Stack direction="row" spacing={1}>
@@ -489,7 +511,7 @@ export default function CargoInspection() {
         </Stack>
       </Stack>
 
-      {/* ALERTS */}
+      {/* Success and error messages */}
 
       {message && (
         <Alert
@@ -511,7 +533,7 @@ export default function CargoInspection() {
         </Alert>
       )}
 
-      {/* STATISTICS */}
+      {/* Summary statistic cards */}
 
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -555,7 +577,7 @@ export default function CargoInspection() {
         </Grid>
       </Grid>
 
-      {/* TABLE SECTION */}
+      {/* Inspection records: search, filter, table and pagination */}
 
       <Paper
         elevation={0}
@@ -903,7 +925,7 @@ export default function CargoInspection() {
         )}
       </Paper>
 
-      {/* CREATE / EDIT DIALOG */}
+      {/* Dialog: create or edit an inspection */}
 
       <Dialog
         open={formOpen}
@@ -1112,7 +1134,7 @@ export default function CargoInspection() {
         </DialogActions>
       </Dialog>
 
-      {/* VIEW DETAILS DIALOG */}
+      {/* Dialog: view inspection details */}
 
       <Dialog
         open={viewOpen}
@@ -1316,7 +1338,7 @@ export default function CargoInspection() {
         </DialogActions>
       </Dialog>
 
-      {/* DELETE CONFIRMATION */}
+      {/* Dialog: confirm deletion */}
 
       <Dialog
         open={deleteOpen}
@@ -1364,7 +1386,7 @@ export default function CargoInspection() {
   );
 }
 
-// STAT CARD
+// ---------- Card showing a single statistic ----------
 
 function StatCard({
   title,
@@ -1425,7 +1447,7 @@ function StatCard({
   );
 }
 
-// DETAIL ITEM
+// ---------- Label and value pair used in the details dialog ----------
 
 function DetailItem({
   label,
