@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WarehouseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum CargoStatus {
+  RECEIVED
+  PENDING_INSPECTION
+  UNDER_INSPECTION
+  STORED
+  READY_FOR_DISPATCH
+  DISPATCHED
+  ON_HOLD
+  DAMAGED
+}
+
+enum InspectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Warehouse {
+  id                       String          @id @default(uuid())
+  warehouseName            String
+  warehouseCode            String          @unique
+  airportName              String
+  warehouseLocation        String
+  warehouseType            String
+  totalStorageCapacity     Float
+  availableStorageCapacity Float
+  warehouseManager         String
+  contactNumber            String
+  emailAddress             String
+  warehouseStatus          WarehouseStatus @default(ACTIVE)
+
+  zones           WarehouseZone[]
+  cargoReceivings CargoReceiving[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WarehouseZone {
+  id          String @id @default(uuid())
+  zoneName    String
+  warehouseId String
+
+  warehouse        Warehouse         @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  storageLocations StorageLocation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([warehouseId, zoneName])
+}
+
+model StorageLocation {
+  id               String @id @default(uuid())
+  storageLocation  String
+  warehouseSection String
+  rack             String
+  zoneId           String
+
+  zone        WarehouseZone        @relation(fields: [zoneId], references: [id])
+  inventories WarehouseInventory[]
+
+  sourceMovements      CargoMovementHistory[] @relation("SourceLocation")
+  destinationMovements CargoMovementHistory[] @relation("DestinationLocation")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CargoReceiving {
+  id                       String   @id @default(uuid())
+  receivingReferenceNumber String   @unique @default(uuid())
+  cargoBookingReference    String
+  shipperName              String
+  consigneeName            String
+  cargoDescription         String
+  cargoCategory            String
+  totalPackages            Int
+  receivedWeightKG         Float
+  receivingDate            DateTime @default(now())
+  receivingTime            DateTime
+  receivedBy               String
+  warehouseId              String
+  conditionOfCargo         String
+  remarks                  String?
+
+  warehouse   Warehouse              @relation(fields: [warehouseId], references: [id])
+  inventory   WarehouseInventory?
+  inspections CargoInspection[]
+  movements   CargoMovementHistory[]
+  dispatches  CargoDispatch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WarehouseInventory {
+  id                     String      @id @default(uuid())
+  cargoReceivingId       String      @unique
+  cargoReferenceNumber   String
+  bookingReferenceNumber String
+  warehouseName          String
+  storageLocationId      String
+  cargoDescription       String
+  totalPackages          Int
+  totalWeight            Float
+  receivingDate          DateTime
+  currentStatus          CargoStatus @default(RECEIVED)
+
+  cargoReceiving  CargoReceiving  @relation(fields: [cargoReceivingId], references: [id], onDelete: Cascade)
+  storageLocation StorageLocation @relation(fields: [storageLocationId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CargoInspection {
+  id                        String           @id @default(uuid())
+  inspectionReferenceNumber String           @unique @default(uuid())
+  cargoReferenceNumber      String
+  cargoReceivingId          String
+  inspectionDate            DateTime         @default(now())
+  inspectorName             String
+  packageCondition          String
+  weightVerification        Float
+  damageDetails             String?
+  inspectionRemarks         String?
+  inspectionStatus          InspectionStatus @default(PENDING)
+
+  cargoReceiving CargoReceiving @relation(fields: [cargoReceivingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CargoMovementHistory {
+  id                   String @id @default(uuid())
+  cargoReferenceNumber String
+  cargoReceivingId     String
+
+  sourceLocationId      String
+  destinationLocationId String
+
+  movementDateTime    DateTime @default(now())
+  responsibleEmployee String
+  currentLocation     String
+
+  cargoReceiving CargoReceiving @relation(fields: [cargoReceivingId], references: [id], onDelete: Cascade)
+
+  sourceLocation      StorageLocation @relation("SourceLocation", fields: [sourceLocationId], references: [id])
+  destinationLocation StorageLocation @relation("DestinationLocation", fields: [destinationLocationId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model CargoDispatch {
+  id                      String   @id @default(uuid())
+  dispatchReferenceNumber String   @unique @default(uuid())
+  cargoReferenceNumber    String
+  cargoBookingReference   String
+  cargoReceivingId        String
+  totalPackages           Int
+  totalWeight             Float
+  dispatchDate            DateTime @default(now())
+  dispatchTime            DateTime
+  releasedBy              String
+  receivedBy              String
+  dispatchRemarks         String?
+
+  cargoReceiving CargoReceiving @relation(fields: [cargoReceivingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
